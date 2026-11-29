@@ -12,6 +12,7 @@ Tests POST, PUT, PATCH, DELETE with:
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import hashlib
@@ -264,7 +265,7 @@ def start_fixture_server(port=18082, token="t07-token"):
     if os.path.exists(capture_path):
         os.remove(capture_path)
     server_proc = subprocess.Popen(
-        ["python", str(FIXTURE_SERVER), "--port", str(port),
+        [sys.executable, str(FIXTURE_SERVER), "--port", str(port),
          "--token", token, "--capture", capture_path],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
@@ -273,15 +274,17 @@ def start_fixture_server(port=18082, token="t07-token"):
     ready = False
     while time.time() < deadline:
         try:
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            conn.request("GET", "/pets/1?verbose=true", headers={"Authorization": "Bearer t07-token", "X-Trace": "trace-get"})
-            conn.close()
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                pass
             ready = True
             break
-        except Exception:
+        except OSError:
+            if server_proc.poll() is not None:
+                break
             time.sleep(0.2)
     if not ready:
         server_proc.terminate()
+        server_proc.wait(timeout=5)
         raise RuntimeError("fixture server did not start")
     return server_proc, capture_path
 
@@ -367,9 +370,11 @@ def run_http_server_test():
         errors = capture.get("errors", [])
         checks = capture.get("checks", [])
         requests = capture.get("requests", [])
-        ok = len(errors) == 0
+        methods = [request["method"] for request in requests]
+        ok = not errors and methods == ["GET", "POST", "PUT", "PATCH", "PATCH", "DELETE"]
         results.append(("server_errors", ok))
-        check(f"server capture: no errors ({len(requests)} requests, {len(checks)} checks)", ok)
+        check(f"server capture: {len(requests)} requests, {len(checks)} checks",
+              ok, f"methods={methods}, errors={errors}" if not ok else "")
         if not ok:
             for err in errors[:5]:
                 print(f"    SERVER ERROR: {err}")
