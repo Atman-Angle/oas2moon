@@ -12,10 +12,9 @@ loopback. Package resolution can use the Mooncakes registry or a populated cache
 
 | Check | Evidence classification | Command and observed result |
 |---|---|---|
-| Regression suite | Suite execution | `python -m pytest tests -q` passed 118 tests in 199.51 seconds from a clean Windows checkout. The HTTP rows below identify the wire behavior exercised directly. |
 | Generated-package baseline gate | Compile only | In the Petstore runner, `moon fmt --check`, `moon check --target native --deny-warn`, and `moon test --target native --deny-warn` all exited 0. |
 | Petstore generated SDK over HTTP | Behavior verified | `pwsh -NoProfile -File demo/petstore/run_demo.ps1` passed 11 checks. The independent MoonBit consumer passed 19 assertions, and the strict server recorded 12 requests and zero wire violations. The checks covered methods, paths, query, headers, JSON bodies, typed values, 204, response enums, media mismatch, four auth modes, HTTP errors, and missing credentials. Two generations matched across 9 source files. |
-| T07 CRUD and fixture | Behavior verified | `python tests/test_t07.py` passed. The generated SDK exercised CRUD, optional bodies, GET query, and decode behavior through CaptureTransport. The separate Python fixture self-check sent 6 HTTP requests and passed 25 server assertions. Two generations matched across 8 source files. |
+| T07 CRUD and fixture | Behavior verified | `python tests/test_t07.py` passed on Windows and WSL with capture fix commit `4ad0530146d7154b8acef472c6bbaff8e0660b11`. The generated SDK exercised CRUD, optional bodies, GET query, and decode behavior through CaptureTransport. The Python fixture self-check captured all 6 HTTP requests in order and passed 23 server checks. Two generations matched across 8 source files. |
 | Amap local HTTP | Behavior verified | `python -m pytest tests/test_amap_integration.py -q` passed 2 cases. The strict server verified both GET requests, paths, headers, empty bodies, and `city`, `extensions`, `output`, and query API key. The example consumer verified the success response, typed city, weather, temperature, and daily forecast fields. An empty daily forecast caused the expected failure. The key is synthetic. |
 | Amap live entry point | Compile only | The Amap local test generates the SDK and runs `moon fmt --check` and `moon check --target native --deny-warn` on the same executable used by the live script. |
 | Amap live HTTPS behavior | Unverified | `pwsh -NoProfile -File examples/amap-weather/run.ps1` requires a user-provided Web Service `AMAP_KEY` and access to `restapi.amap.com`. No key was configured for this verification. The executable requires status `1` on both requests, at least one live record, and a forecast with a non-empty city and at least one daily entry. |
@@ -24,10 +23,11 @@ loopback. Package resolution can use the Mooncakes registry or a populated cache
 The corpus boundary is documented in [SUPPORTED_OPENAPI.md](SUPPORTED_OPENAPI.md).
 See [CORPUS_REPORT.md](CORPUS_REPORT.md) for the fixture-level breakdown.
 
-Earlier Windows runs encountered intermittent native process launch failures
-(`os error 5` and MSVC `LINK.EXE` startup failure). The clean checkout passed
-on retry. The original working directory also collected 11 ignored historical
-tests. The reported suite count comes from the tracked checkout.
+`python -m pytest tests -q` passed all 118 tracked cases in 199.51 seconds on
+Windows and 120.54 seconds on WSL. The original working directory also
+collected 11 ignored historical tests. Earlier Windows runs encountered
+intermittent native process launch failures, including `os error 5` and an
+MSVC `LINK.EXE` startup failure. The clean Windows checkout passed on retry.
 
 ## Fault injection
 
