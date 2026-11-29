@@ -90,20 +90,19 @@ transport, HTTP status, decode, unsupported-media-type, and authentication
 failures. The runtime package defines the transport-neutral `Request` and
 `Response` boundary plus `CaptureTransport` for generated-package tests.
 
-## Evidence-backed status
-
-The following are evidence claims, not broad compatibility promises:
+## Verification
 
 | Claim | Executable evidence |
 |---|---|
-| CLI generation, JSON/YAML, local refs, typed Petstore CRUD | `python -m pytest tests -q`; `demo/petstore/run_demo.ps1` |
-| Generated package formatting, native compilation and tests | Demo steps 3–5; CI workflow |
-| Real HTTP request shape, typed decode, 204, response enums, unexpected response media type, four auth modes, HTTP/configuration errors | Demo steps 6–11 with `demo/petstore/fixture_server.py` |
-| Deterministic output | Demo step 12 and `tests/test_t13_determinism.py` |
-| Bounded real-world corpus generation and compilation | `python tools/corpus_metrics.py --json-out tests/_build/corpus-metrics/summary.json`; 4/5 real-world specs compile, while the official OAI sample is rejected for unsupported `default` responses |
-| Hosted Ubuntu and Windows verification | Run the workflow for the candidate commit; the repository workflow is the source of truth. |
+| Generated package format, native compilation and test execution | Petstore demo steps 3–5 provide the baseline gate |
+| Petstore HTTP behavior | An independent generated SDK consumer and a strict loopback server check requests, typed responses, 204, response enums, media mismatch, four auth modes, and structured errors |
+| Amap HTTP behavior with a local service | The example consumer checks typed live weather and daily forecasts. The server validates both GET requests and query authentication |
+| Amap HTTPS smoke test | The example supports a user-provided Web Service Key. The acceptance report records whether the live call was verified |
+| Deterministic output | The Petstore demo compares source hashes. `tests/test_t13_determinism.py` covers the broader fixtures |
+| Bounded corpus compilation | Four of five real-world specs compile. The official OAI sample is rejected for unsupported `default` responses |
 
-The CI workflow is [`.github/workflows/cross-platform-ci.yml`](.github/workflows/cross-platform-ci.yml). It runs MoonBit package checks, determinism tests, the Python suite, and the real-HTTP demo on `ubuntu-latest` and `windows-latest`. It does not establish compatibility beyond the checked fixture set.
+The workflow runs on Ubuntu and Windows. Candidate SHAs, classified results,
+and the fault-injection findings are recorded in the [acceptance report](docs/ACCEPTANCE.md).
 
 ## Testing and verification
 
@@ -111,15 +110,13 @@ Run the complete local verification from the repository root:
 
 ```pwsh
 python -m pytest tests -q
+python tests/test_t07.py
 pwsh -NoProfile -File demo/petstore/run_demo.ps1
 ```
 
-The suite covers OpenAPI parsing and normalization, naming and type mapping,
-code generation, deterministic regeneration, generated-package formatting,
-native build/check/test, JSON encoding and decoding, request serialization,
-authentication, HTTP errors, 204 responses, unsupported media types, and real
-loopback HTTP behavior. The GitHub Actions workflow repeats these checks on
-Ubuntu and Windows and includes an explicit native build step.
+The Petstore demo is the primary wire-level acceptance check. The Python suite
+includes the key-free Amap loopback test. The live smoke test settings are in
+the [Amap example](examples/amap-weather/README.md).
 
 ## Supported profile and limits
 

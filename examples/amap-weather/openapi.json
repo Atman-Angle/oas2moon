@@ -34,9 +34,29 @@
           "reporttime": {"type": "string"}
         }
       },
+      "WeatherCast": {
+        "type": "object",
+        "required": ["date", "dayweather", "nightweather"],
+        "properties": {
+          "date": {"type": "string"},
+          "dayweather": {"type": "string"},
+          "nightweather": {"type": "string"}
+        }
+      },
+      "WeatherForecast": {
+        "type": "object",
+        "required": ["city", "casts"],
+        "properties": {
+          "city": {"type": "string"},
+          "casts": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/WeatherCast"}
+          }
+        }
+      },
       "WeatherResponse": {
         "type": "object",
-        "required": ["status", "info", "infocode", "lives"],
+        "required": ["status", "info", "infocode"],
         "properties": {
           "status": {"type": "string"},
           "info": {"type": "string"},
@@ -44,6 +64,10 @@
           "lives": {
             "type": "array",
             "items": {"$ref": "#/components/schemas/WeatherLive"}
+          },
+          "forecasts": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/WeatherForecast"}
           }
         }
       }
