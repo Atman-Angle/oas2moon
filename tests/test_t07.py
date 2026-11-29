@@ -12,10 +12,10 @@ Tests POST, PUT, PATCH, DELETE with:
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import hashlib
-import threading
 import time
 import http.client
 import pytest
@@ -81,11 +81,15 @@ def gen_sdk(out_dir, canonical_ir_path, test_code=None):
     if r.returncode != 0:
         print(f"    codegen stderr: {r.stderr[:500]}")
         return False
-    for fn in ["runtime.mbt", "config.mbt", "encoding.mbt"]:
+    for fn in ["runtime.mbt", "config.mbt", "encoding.mbt", "http_transport.mbt"]:
         write_file(out_dir / fn, read_file_normalized(RUNTIME_DIR / fn))
-    write_file(out_dir / "moon.mod",
-               'name = "oas2moon/t07_petstore"\n\nversion = "0.1.0"\n\npreferred_target = "native"\n')
     if test_code is not None:
+        pkg = out_dir / "moon.pkg"
+        write_file(
+            pkg,
+            read_file_normalized(pkg)
+            + '\nimport {\n  "moonbitlang/async",\n} for "test"\n',
+        )
         write_file(out_dir / "t07_test.mbt", test_code)
     return True
 
@@ -105,11 +109,11 @@ fn str_contains(s : String, sub : String) -> Bool {
 
 ///|
 /// POST: verify method, body JSON, Content-Type, 201 decode
-test "post_sets_method_body_contenttype_and_decodes_201" {
-  let pet = Pet::new(42L, "Rex", PetStatus::Available, tags=["fluffy", "friendly"])
+async test "post_sets_method_body_contenttype_and_decodes_201" {
+  let pet = @generated.Pet::new(42L, "Rex", @generated.PetStatus::Available, tags=["fluffy", "friendly"])
   let body = "{\"id\":42,\"name\":\"Rex\",\"status\":\"available\"}"
-  let t = CaptureTransport::new(Response::new(201, body~))
-  let c = Client::new(t, base_url="http://localhost", bearer_token="tok")
+  let t = @generated.CaptureTransport::new(@generated.Response::new(201, body~))
+  let c = @generated.Client::new(capture=t, base_url="http://localhost", bearer_token="tok")
   let result = c.add_pet(pet)
   let req = t.last_request().unwrap()
   assert_eq(req.http_method(), "POST")
@@ -122,11 +126,11 @@ test "post_sets_method_body_contenttype_and_decodes_201" {
 
 ///|
 /// POST: verify body encodes enum correctly
-test "post_body_encodes_enum_to_wire_string" {
-  let pet = Pet::new(7L, "Spot", PetStatus::Pending)
+async test "post_body_encodes_enum_to_wire_string" {
+  let pet = @generated.Pet::new(7L, "Spot", @generated.PetStatus::Pending)
   let body = "{\"id\":7,\"name\":\"Spot\",\"status\":\"pending\"}"
-  let t = CaptureTransport::new(Response::new(201, body~))
-  let c = Client::new(t, bearer_token="tok")
+  let t = @generated.CaptureTransport::new(@generated.Response::new(201, body~))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   let _result = c.add_pet(pet)
   let req = t.last_request().unwrap()
   assert_eq(str_contains(req.body().unwrap(), "pending"), true)
@@ -134,14 +138,14 @@ test "post_body_encodes_enum_to_wire_string" {
 
 ///|
 /// PUT: verify method, body, Content-Type, 200 decode
-test "put_sets_method_body_contenttype_and_decodes_200" {
-  let pet_json = Json::object(Map([
-    ("id", Json::number(99.0)),
-    ("name", Json::string("Updated")),
-    ("status", Json::string("sold")),
+async test "put_sets_method_body_contenttype_and_decodes_200" {
+  let pet_json = @json.Json::object(Map([
+    ("id", @json.Json::number(99.0)),
+    ("name", @json.Json::string("Updated")),
+    ("status", @json.Json::string("sold")),
   ]))
-  let t = CaptureTransport::new(Response::new(200, body=pet_json.stringify()))
-  let c = Client::new(t, bearer_token="tok")
+  let t = @generated.CaptureTransport::new(@generated.Response::new(200, body=pet_json.stringify()))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   let result = c.update_pet(99L, pet_json)
   let req = t.last_request().unwrap()
   assert_eq(req.http_method(), "PUT")
@@ -152,14 +156,14 @@ test "put_sets_method_body_contenttype_and_decodes_200" {
 
 ///|
 /// PATCH: verify method, body, Content-Type, 200 decode
-test "patch_with_body_sets_method_and_contenttype" {
-  let pet_json = Json::object(Map([
-    ("id", Json::number(5.0)),
-    ("name", Json::string("Patched")),
-    ("status", Json::string("available")),
+async test "patch_with_body_sets_method_and_contenttype" {
+  let pet_json = @json.Json::object(Map([
+    ("id", @json.Json::number(5.0)),
+    ("name", @json.Json::string("Patched")),
+    ("status", @json.Json::string("available")),
   ]))
-  let t = CaptureTransport::new(Response::new(200, body=pet_json.stringify()))
-  let c = Client::new(t, bearer_token="tok")
+  let t = @generated.CaptureTransport::new(@generated.Response::new(200, body=pet_json.stringify()))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   let result = c.patch_pet(5L, body=pet_json)
   let req = t.last_request().unwrap()
   assert_eq(req.http_method(), "PATCH")
@@ -171,14 +175,14 @@ test "patch_with_body_sets_method_and_contenttype" {
 
 ///|
 /// PATCH: optional body — omit body param, should not set request body
-test "patch_without_body_sends_no_body" {
-  let pet_json = Json::object(Map([
-    ("id", Json::number(5.0)),
-    ("name", Json::string("Patched")),
-    ("status", Json::string("available")),
+async test "patch_without_body_sends_no_body" {
+  let pet_json = @json.Json::object(Map([
+    ("id", @json.Json::number(5.0)),
+    ("name", @json.Json::string("Patched")),
+    ("status", @json.Json::string("available")),
   ]))
-  let t = CaptureTransport::new(Response::new(200, body=pet_json.stringify()))
-  let c = Client::new(t, bearer_token="tok")
+  let t = @generated.CaptureTransport::new(@generated.Response::new(200, body=pet_json.stringify()))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   // Omit body entirely — optional parameter defaults to None behavior
   let _result = c.patch_pet(5L)
   let req = t.last_request().unwrap()
@@ -190,9 +194,9 @@ test "patch_without_body_sends_no_body" {
 
 ///|
 /// DELETE: verify method, no body, 204 — no JSON decode attempted
-test "delete_sets_method_no_body_and_returns_unit_on_204" {
-  let t = CaptureTransport::new(Response::new(204))
-  let c = Client::new(t, bearer_token="tok")
+async test "delete_sets_method_no_body_and_returns_unit_on_204" {
+  let t = @generated.CaptureTransport::new(@generated.Response::new(204))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   let result : Unit = c.delete_pet()
   ignore(result)
   let req = t.last_request().unwrap()
@@ -203,47 +207,54 @@ test "delete_sets_method_no_body_and_returns_unit_on_204" {
 
 ///|
 /// DELETE: 204 with empty body does not cause decode error
-test "delete_204_empty_body_no_decode_error" {
-  let t = CaptureTransport::new(Response::new(204, body=""))
-  let c = Client::new(t, bearer_token="tok")
+async test "delete_204_empty_body_no_decode_error" {
+  let t = @generated.CaptureTransport::new(@generated.Response::new(204, body=""))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   let _result : Unit = c.delete_pet()
 }
 
 ///|
 /// Wrong body: response with invalid JSON should raise Decode error
-test "post_invalid_json_response_raises_decode_error" {
-  let pet = Pet::new(1L, "X", PetStatus::Available)
-  let t = CaptureTransport::new(Response::new(201, body="not json {{"))
-  let c = Client::new(t, bearer_token="tok")
-  let outcome : Result[Pet, SdkError] = Ok(c.add_pet(pet)) catch {
+async test "post_invalid_json_response_raises_decode_error" {
+  let pet = @generated.Pet::new(1L, "X", @generated.PetStatus::Available)
+  let t = @generated.CaptureTransport::new(@generated.Response::new(201, body="not json {{"))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
+  let outcome : Result[@generated.Pet, @generated.SdkError] = Ok(c.add_pet(pet)) catch {
     err => Err(err)
   }
   match outcome {
     Ok(_) => abort("expected Decode error for invalid JSON response")
-    Err(Decode(_, _)) => ()
+    Err(@generated.Decode(_, _)) => ()
     Err(err) => abort("expected Decode error, got: " + err.to_string())
   }
 }
 
 ///|
 /// GET still works: existing vertical slice not broken
-test "get_pet_by_id_still_works" {
-  let pet_json = Json::object(Map([
-    ("id", Json::number(7.0)),
-    ("name", Json::string("Lucky")),
-    ("status", Json::string("available")),
-    ("tags", Json::array([Json::string("cute")])),
+async test "get_pet_by_id_still_works" {
+  let pet_json = @json.Json::object(Map([
+    ("id", @json.Json::number(7.0)),
+    ("name", @json.Json::string("Lucky")),
+    ("status", @json.Json::string("available")),
+    ("tags", @json.Json::array([@json.Json::string("cute")])),
   ]))
-  let t = CaptureTransport::new(Response::new(200, body=pet_json.stringify()))
-  let c = Client::new(t, bearer_token="tok")
+  let t = @generated.CaptureTransport::new(@generated.Response::new(200, body=pet_json.stringify()))
+  let c = @generated.Client::new(capture=t, bearer_token="tok")
   let pet = c.get_pet_by_id(7L, "trace-get", verbose=true)
   assert_eq(pet.name, "Lucky")
   let req = t.last_request().unwrap()
   assert_eq(req.http_method(), "GET")
   assert_eq(req.path(), "/pets/7")
   assert_eq(req.headers()["X-Trace"], "trace-get")
+  let query = req.query()
+  assert_eq(query.length(), 1)
+  match query[0] {
+    (name, value) => {
+      assert_eq(name, "verbose")
+      assert_eq(value, "true")
+    }
+  }
 }'''
-
 
 # ---------------------------------------------------------------------------
 # Real HTTP server integration test
@@ -254,7 +265,7 @@ def start_fixture_server(port=18082, token="t07-token"):
     if os.path.exists(capture_path):
         os.remove(capture_path)
     server_proc = subprocess.Popen(
-        ["python", str(FIXTURE_SERVER), "--port", str(port),
+        [sys.executable, str(FIXTURE_SERVER), "--port", str(port),
          "--token", token, "--capture", capture_path],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
@@ -263,15 +274,17 @@ def start_fixture_server(port=18082, token="t07-token"):
     ready = False
     while time.time() < deadline:
         try:
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
-            conn.request("GET", "/pets/1?verbose=true", headers={"Authorization": "Bearer t07-token", "X-Trace": "trace-get"})
-            conn.close()
+            with socket.create_connection(("127.0.0.1", port), timeout=1):
+                pass
             ready = True
             break
-        except Exception:
+        except OSError:
+            if server_proc.poll() is not None:
+                break
             time.sleep(0.2)
     if not ready:
         server_proc.terminate()
+        server_proc.wait(timeout=5)
         raise RuntimeError("fixture server did not start")
     return server_proc, capture_path
 
@@ -301,7 +314,7 @@ def run_http_server_test():
         proc, capture_path = start_fixture_server(port, token)
     except Exception as exc:
         check("fixture server start", False, str(exc))
-        return results
+        return [("server_start", False)]
 
     try:
         # GET
@@ -357,9 +370,11 @@ def run_http_server_test():
         errors = capture.get("errors", [])
         checks = capture.get("checks", [])
         requests = capture.get("requests", [])
-        ok = len(errors) == 0
+        methods = [request["method"] for request in requests]
+        ok = not errors and methods == ["GET", "POST", "PUT", "PATCH", "PATCH", "DELETE"]
         results.append(("server_errors", ok))
-        check(f"server capture: no errors ({len(requests)} requests, {len(checks)} checks)", ok)
+        check(f"server capture: {len(requests)} requests, {len(checks)} checks",
+              ok, f"methods={methods}, errors={errors}" if not ok else "")
         if not ok:
             for err in errors[:5]:
                 print(f"    SERVER ERROR: {err}")
@@ -457,7 +472,7 @@ def run_all():
             print(f"    {line}")
 
     # ---- Step 5: moon check ----
-    r = run(["moon", "check", "--target", "native"], cwd=str(gen))
+    r = run(["moon", "check", "--target", "native", "--deny-warn"], cwd=str(gen))
     check_ok = r.returncode == 0
     results.append(("check", check_ok, ""))
     check("moon check", check_ok)
@@ -467,7 +482,7 @@ def run_all():
 
     # ---- Step 6: moon test ----
     if check_ok:
-        r = run(["moon", "test", "--target", "native"], cwd=str(gen))
+        r = run(["moon", "test", "--target", "native", "--deny-warn"], cwd=str(gen))
         test_ok = r.returncode == 0
         results.append(("test", test_ok, ""))
         check("moon test (CaptureTransport behavioral)", test_ok)
@@ -476,16 +491,18 @@ def run_all():
                 if any(k in line.lower() for k in ["fail", "error", "assert"]):
                     print(f"    {line}")
     else:
-        results.append(("test", True, ""))
+        results.append(("test", False, ""))
         print("  [SKIP] moon test because moon check failed")
 
     # ---- Step 7: Determinism ----
     gen2 = OUTPUT_ROOT / "generated2"
+    f1 = {}
     ok = gen_sdk(gen2, canon, test_code=MOONBIT_TESTS)
     if ok:
         run(["moon", "fmt"], cwd=str(gen2))
-        f1 = {k: v for k, v in get_file_list(gen).items() if k != "t07_test.mbt"}
-        f2 = {k: v for k, v in get_file_list(gen2).items() if k != "t07_test.mbt"}
+        ignored = {"t07_test.mbt", "pkg.generated.mbti"}
+        f1 = {k: v for k, v in get_file_list(gen).items() if k not in ignored}
+        f2 = {k: v for k, v in get_file_list(gen2).items() if k not in ignored}
         ok = f1 == f2
         if not ok:
             for k in sorted(set(f1.keys()) ^ set(f2.keys())):

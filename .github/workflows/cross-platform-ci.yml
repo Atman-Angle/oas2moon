@@ -163,6 +163,9 @@ jobs:
       - name: Run generator and fixture tests
         run: python -m pytest tests -q
 
+      - name: Run T07 generated SDK tests and fixture self-check
+        run: python tests/test_t07.py
+
       - name: Verify Unicode checkout paths (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

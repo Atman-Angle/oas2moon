@@ -57,6 +57,8 @@ class PetstoreHandler(BaseHTTPRequestHandler):
         return self.rfile.read(int(length)).decode("utf-8")
 
     def _respond(self, status: int, payload: str | None) -> None:
+        # The client may stop the server as soon as it receives the response.
+        self._capture()
         body = b"" if payload is None else payload.encode("utf-8")
         self.send_response(status)
         if payload is not None:
@@ -93,22 +95,15 @@ class PetstoreHandler(BaseHTTPRequestHandler):
         except Exception as exc:  # pragma: no cover - fixture failure path
             _fail(f"handler crash for {method} {self.path}: {exc!r}")
             self._respond(500, json.dumps({"error": "fixture crash"}))
-        finally:
-            self._capture()
 
     def _capture(self) -> None:
         target = self.server.capture_path  # type: ignore[attr-defined]
         with STATE_LOCK:
-            snapshot = {
-                "requests": list(STATE["requests"]),
-                "errors": list(STATE["errors"]),
-                "checks": list(STATE["checks"]),
-            }
-        tmp = target + ".tmp"
-        with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(snapshot, handle, ensure_ascii=False, indent=2, sort_keys=True)
-            handle.write("\n")
-        os.replace(tmp, target)
+            tmp = target + ".tmp"
+            with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(STATE, handle, ensure_ascii=False, indent=2, sort_keys=True)
+                handle.write("\n")
+            os.replace(tmp, target)
 
     def _auth_ok(self) -> bool:
         expected = f"Bearer {self.server.expected_token}"  # type: ignore[attr-defined]
